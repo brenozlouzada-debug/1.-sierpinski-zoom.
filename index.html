@@ -28,8 +28,7 @@
       justify-content: center;
       padding: 8px 12px;
       border-radius: 12px;
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(8px);
+      background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.14);
       z-index: 10;
     }
@@ -40,9 +39,7 @@
       font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.1s ease, opacity 0.2s ease;
     }
-    button:hover { opacity: 0.9; }
     button.active { outline: 2px solid #ffffff; outline-offset: 1px; }
   </style>
 </head>
@@ -77,7 +74,14 @@
     });
 
     const canvas = document.getElementById("c");
-    const gl = canvas.getContext("webgl", { antialias: false, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl", {
+      antialias: false,
+      depth: false,
+      stencil: false,
+      alpha: false,
+      preserveDrawingBuffer: false,
+      powerPreference: "high-performance"
+    });
 
     const vsSource = `
       attribute vec2 aPos;
@@ -87,19 +91,18 @@
     `;
 
     const fsSource = `
-      precision highp float;
+      precision mediump float;
       uniform vec2 uRes;
-      uniform float uScale;
+      uniform float uInvScale;
       uniform vec3 uBg;
       uniform vec3 uFill;
 
       void main() {
         vec2 anchor = vec2(uRes.x * 0.5, uRes.y * 0.92);
-        vec2 p = (gl_FragCoord.xy - anchor) / uScale;
+        vec2 p = (gl_FragCoord.xy - anchor) * uInvScale;
         p.y = -p.y;
 
-        const float H = 0.86602540378;
-        float yNorm = p.y / H;
+        float yNorm = p.y * 1.15470053838;
         float xNorm = p.x + 0.5 * yNorm;
 
         if (yNorm < 0.0 || yNorm > 1.0 || xNorm < 0.0 || (xNorm + yNorm) > 1.0) {
@@ -109,22 +112,18 @@
 
         float u = xNorm;
         float v = yNorm;
-        bool inside = true;
+        float inside = 1.0;
 
-        for (int i = 0; i < 16; i++) {
-          u *= 2.0;
-          v *= 2.0;
-          float fu = floor(u);
-          float fv = floor(v);
-          u -= fu;
-          v -= fv;
+        for (int i = 0; i < 10; i++) {
+          u = fract(u * 2.0);
+          v = fract(v * 2.0);
           if ((u + v) > 1.0) {
-            inside = false;
+            inside = 0.0;
             break;
           }
         }
 
-        gl_FragColor = vec4(inside ? uFill : uBg, 1.0);
+        gl_FragColor = vec4(mix(uBg, uFill, inside), 1.0);
       }
     `;
 
@@ -150,15 +149,17 @@
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
     const uRes = gl.getUniformLocation(prog, "uRes");
-    const uScale = gl.getUniformLocation(prog, "uScale");
+    const uInvScale = gl.getUniformLocation(prog, "uInvScale");
     const uBg = gl.getUniformLocation(prog, "uBg");
     const uFill = gl.getUniformLocation(prog, "uFill");
 
+    let baseSize = 1000;
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      baseSize = Math.max(canvas.width, canvas.height) * 2.2;
       gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(uRes, canvas.width, canvas.height);
     }
     window.addEventListener("resize", resize);
     resize();
@@ -172,11 +173,8 @@
       lastTime = now;
       phase = (phase + speed * dt) % 1;
 
-      const baseSize = Math.max(canvas.width, canvas.height) * 2.2;
       const scale = baseSize * Math.pow(2, phase);
-
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uScale, scale);
+      gl.uniform1f(uInvScale, 1.0 / scale);
       gl.uniform3fv(uBg, currentTheme.bg);
       gl.uniform3fv(uFill, currentTheme.fill);
 
