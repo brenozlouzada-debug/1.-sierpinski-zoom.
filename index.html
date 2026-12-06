@@ -91,30 +91,29 @@
     `;
 
     const fsSource = `
-      precision mediump float;
+      precision highp float;
       uniform vec2 uRes;
       uniform float uInvScale;
       uniform vec3 uBg;
       uniform vec3 uFill;
 
       void main() {
-        vec2 anchor = vec2(uRes.x * 0.5, uRes.y * 0.92);
+        vec2 anchor = vec2(uRes.x * 0.5, uRes.y * 0.90);
         vec2 p = (gl_FragCoord.xy - anchor) * uInvScale;
         p.y = -p.y;
 
         float yNorm = p.y * 1.15470053838;
-        float xNorm = p.x + 0.5 * yNorm;
+        float u = 0.5 * yNorm - p.x;
+        float v = 0.5 * yNorm + p.x;
 
-        if (yNorm < 0.0 || yNorm > 1.0 || xNorm < 0.0 || (xNorm + yNorm) > 1.0) {
+        if (u < 0.0 || v < 0.0 || (u + v) > 1.0) {
           gl_FragColor = vec4(uBg, 1.0);
           return;
         }
 
-        float u = xNorm;
-        float v = yNorm;
         float inside = 1.0;
 
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 9; i++) {
           u = fract(u * 2.0);
           v = fract(v * 2.0);
           if ((u + v) > 1.0) {
@@ -157,7 +156,7 @@
     function resize() {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      baseSize = Math.max(canvas.width, canvas.height) * 2.2;
+      baseSize = Math.max(canvas.width, canvas.height) * 2.1;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(uRes, canvas.width, canvas.height);
     }
