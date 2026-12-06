@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sierpiński Endless Fractal Zoom</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 16px;
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    button {
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.2s ease;
+    }
+    button:hover { opacity: 0.9; }
+    button.active { outline: 2px solid currentColor; outline-offset: 2px; }
+    canvas {
+      border-radius: 12px;
+      max-width: 94vw;
+      max-height: 76vh;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body>
+  <div class="controls" id="presets"></div>
+  <canvas id="c" width="640" height="580"></canvas>
+
+  <script>
+    const themes = {
+      "Classic Monochrome": { bg: "#09090b", fill: "#f4f4f5", text: "#fafafa", btnBg: "#27272a" },
+      "Cyan Neon":          { bg: "#020617", fill: "#22d3ee", text: "#ecfeff", btnBg: "#0f172a" },
+      "Sunset Gold":        { bg: "#1c0a00", fill: "#fbbf24", text: "#fef3c7", btnBg: "#451a03" },
+      "Emerald Matrix":     { bg: "#021208", fill: "#34d399", text: "#d1fae5", btnBg: "#064e3b" },
+      "Royal Violet":       { bg: "#0f0720", fill: "#c084fc", text: "#f3e8ff", btnBg: "#2e1065" }
+    };
+
+    let currentTheme = themes["Cyan Neon"];
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const presetsEl = document.getElementById("presets");
+
+    Object.entries(themes).forEach(([name, theme]) => {
+      const btn = document.createElement("button");
+      btn.textContent = name;
+      btn.style.background = theme.btnBg;
+      btn.style.color = theme.text;
+      if (theme === currentTheme) btn.classList.add("active");
+      btn.onclick = () => {
+        currentTheme = theme;
+        document.body.style.background = theme.bg;
+        document.body.style.color = theme.text;
+        document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      };
+      presetsEl.appendChild(btn);
+    });
+
+    document.body.style.background = currentTheme.bg;
+    document.body.style.color = currentTheme.text;
+
+    const topPt = { x: canvas.width / 2, y: 24 };
+    const size = 540;
+    const h = size * Math.sqrt(3) / 2;
+    const leftPt = { x: topPt.x - size / 2, y: topPt.y + h };
+    const rightPt = { x: topPt.x + size / 2, y: topPt.y + h };
+
+    const triangles = [];
+    function buildSierpinski(ax, ay, bx, by, cx, cy, depth) {
+      if (depth === 0) {
+        triangles.push([ax, ay, bx, by, cx, cy]);
+        return;
+      }
+      const abx = (ax + bx) / 2, aby = (ay + by) / 2;
+      const bcx = (bx + cx) / 2, bcy = (by + cy) / 2;
+      const cax = (cx + ax) / 2, cay = (cy + ay) / 2;
+      buildSierpinski(ax, ay, abx, aby, cax, cay, depth - 1);
+      buildSierpinski(abx, aby, bx, by, bcx, bcy, depth - 1);
+      buildSierpinski(cax, cay, bcx, bcy, cx, cy, depth - 1);
+    }
+    buildSierpinski(topPt.x, topPt.y, leftPt.x, leftPt.y, rightPt.x, rightPt.y, 8);
+
+    let phase = 0;
+    let lastTime = performance.now();
+    const speed = 0.65;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      phase = (phase + speed * dt) % 1;
+      const scale = Math.pow(2, phase);
+
+      ctx.fillStyle = currentTheme.bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(topPt.x, topPt.y);
+      ctx.scale(scale, scale);
+      ctx.translate(-topPt.x, -topPt.y);
+
+      ctx.fillStyle = currentTheme.fill;
+      ctx.beginPath();
+      for (let i = 0; i < triangles.length; i++) {
+        const t = triangles[i];
+        ctx.moveTo(t[0], t[1]);
+        ctx.lineTo(t[2], t[3]);
+        ctx.lineTo(t[4], t[5]);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.restore();
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
