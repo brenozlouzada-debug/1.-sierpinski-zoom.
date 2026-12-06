@@ -52,16 +52,14 @@
 
   <script>
     const themes = {
-      "Classic Monochrome": { bg: "#09090b", fill: "#f4f4f5", text: "#fafafa", btnBg: "#27272a" },
-      "Cyan Neon":          { bg: "#020617", fill: "#22d3ee", text: "#ecfeff", btnBg: "#0f172a" },
-      "Sunset Gold":        { bg: "#1c0a00", fill: "#fbbf24", text: "#fef3c7", btnBg: "#451a03" },
-      "Emerald Matrix":     { bg: "#021208", fill: "#34d399", text: "#d1fae5", btnBg: "#064e3b" },
-      "Royal Violet":       { bg: "#0f0720", fill: "#c084fc", text: "#f3e8ff", btnBg: "#2e1065" }
+      "Classic Monochrome": { bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a" },
+      "Cyan Neon":          { bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a" },
+      "Sunset Gold":        { bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03" },
+      "Emerald Matrix":     { bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b" },
+      "Royal Violet":       { bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065" }
     };
 
     let currentTheme = themes["Cyan Neon"];
-    const canvas = document.getElementById("c");
-    const ctx = canvas.getContext("2d");
     const presetsEl = document.getElementById("presets");
 
     Object.entries(themes).forEach(([name, theme]) => {
@@ -72,48 +70,95 @@
       if (theme === currentTheme) btn.classList.add("active");
       btn.onclick = () => {
         currentTheme = theme;
-        document.body.style.background = theme.bg;
         document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
       };
       presetsEl.appendChild(btn);
     });
 
-    // Precompute inverted cutout holes in normalized triangle coordinates (top = (0, 0))
-    const holes = [];
-    const SQRT3_2 = Math.sqrt(3) / 2;
+    const canvas = document.getElementById("c");
+    const gl = canvas.getContext("webgl", { antialias: false, powerPreference: "high-performance" });
 
-    function collectHoles(ax, ay, bx, by, cx, cy, depth) {
-      if (depth === 0) return;
-      const abx = (ax + bx) * 0.5, aby = (ay + by) * 0.5;
-      const bcx = (bx + cx) * 0.5, bcy = (by + cy) * 0.5;
-      const cax = (cx + ax) * 0.5, cay = (cy + ay) * 0.5;
+    const vsSource = `
+      attribute vec2 aPos;
+      void main() {
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
 
-      // Slightly expand each cutout by 0.0006 in normalized space so edges stay razor-sharp
-      const mx = (abx + bcx + cax) / 3;
-      const my = (aby + bcy + cay) / 3;
-      const pad = 1.0015;
-      holes.push([
-        mx + (abx - mx) * pad, my + (aby - my) * pad,
-        mx + (bcx - mx) * pad, my + (bcy - my) * pad,
-        mx + (cax - mx) * pad, my + (cay - my) * pad
-      ]);
+    const fsSource = `
+      precision highp float;
+      uniform vec2 uRes;
+      uniform float uScale;
+      uniform vec3 uBg;
+      uniform vec3 uFill;
 
-      collectHoles(ax, ay, abx, aby, cax, cay, depth - 1);
-      collectHoles(abx, aby, bx, by, bcx, bcy, depth - 1);
-      collectHoles(cax, cay, bcx, bcy, cx, cy, depth - 1);
+      void main() {
+        vec2 anchor = vec2(uRes.x * 0.5, uRes.y * 0.92);
+        vec2 p = (gl_FragCoord.xy - anchor) / uScale;
+        p.y = -p.y;
+
+        const float H = 0.86602540378;
+        float yNorm = p.y / H;
+        float xNorm = p.x + 0.5 * yNorm;
+
+        if (yNorm < 0.0 || yNorm > 1.0 || xNorm < 0.0 || (xNorm + yNorm) > 1.0) {
+          gl_FragColor = vec4(uBg, 1.0);
+          return;
+        }
+
+        float u = xNorm;
+        float v = yNorm;
+        bool inside = true;
+
+        for (int i = 0; i < 16; i++) {
+          u *= 2.0;
+          v *= 2.0;
+          float fu = floor(u);
+          float fv = floor(v);
+          u -= fu;
+          v -= fv;
+          if ((u + v) > 1.0) {
+            inside = false;
+            break;
+          }
+        }
+
+        gl_FragColor = vec4(inside ? uFill : uBg, 1.0);
+      }
+    `;
+
+    function createShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
     }
 
-    // Build 9 levels of cutouts for crisp detail throughout the entire 2x zoom cycle
-    collectHoles(0, 0, -0.5, SQRT3_2, 0.5, SQRT3_2, 9);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, createShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, createShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
 
-    let width = 0, height = 0, dpr = 1;
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const aPos = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "uRes");
+    const uScale = gl.getUniformLocation(prog, "uScale");
+    const uBg = gl.getUniformLocation(prog, "uBg");
+    const uFill = gl.getUniformLocation(prog, "uFill");
+
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
     }
     window.addEventListener("resize", resize);
     resize();
@@ -127,40 +172,15 @@
       lastTime = now;
       phase = (phase + speed * dt) % 1;
 
-      // Anchor near top-center and scale large enough that outer edges stay outside the viewport
-      const anchorX = width * 0.5;
-      const anchorY = height * 0.08;
-      const baseSize = Math.max(width, height) * 2.2;
+      const baseSize = Math.max(canvas.width, canvas.height) * 2.2;
       const scale = baseSize * Math.pow(2, phase);
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = currentTheme.bg;
-      ctx.fillRect(0, 0, width, height);
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uScale, scale);
+      gl.uniform3fv(uBg, currentTheme.bg);
+      gl.uniform3fv(uFill, currentTheme.fill);
 
-      ctx.translate(anchorX, anchorY);
-      ctx.scale(scale, scale);
-
-      // 1. Draw solid outer triangle (zero internal seams)
-      ctx.fillStyle = currentTheme.fill;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-0.5, SQRT3_2);
-      ctx.lineTo(0.5, SQRT3_2);
-      ctx.closePath();
-      ctx.fill();
-
-      // 2. Carve out all inverted background triangles in one batched path
-      ctx.fillStyle = currentTheme.bg;
-      ctx.beginPath();
-      for (let i = 0; i < holes.length; i++) {
-        const h = holes[i];
-        ctx.moveTo(h[0], h[1]);
-        ctx.lineTo(h[2], h[3]);
-        ctx.lineTo(h[4], h[5]);
-        ctx.closePath();
-      }
-      ctx.fill();
-
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       requestAnimationFrame(animate);
     }
 
