@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sierpiński Endless Fractal Zoom</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020617;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      z-index: 10;
+    }
+    button {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.2s ease;
+    }
+    button:hover { opacity: 0.9; }
+    button.active { outline: 2px solid #ffffff; outline-offset: 1px; }
+  </style>
+</head>
+<body>
+  <div class="hud" id="presets"></div>
+  <canvas id="c"></canvas>
+
+  <script>
+    const themes = {
+      "Classic Monochrome": { bg: "#09090b", fill: "#f4f4f5", text: "#fafafa", btnBg: "#27272a" },
+      "Cyan Neon":          { bg: "#020617", fill: "#22d3ee", text: "#ecfeff", btnBg: "#0f172a" },
+      "Sunset Gold":        { bg: "#1c0a00", fill: "#fbbf24", text: "#fef3c7", btnBg: "#451a03" },
+      "Emerald Matrix":     { bg: "#021208", fill: "#34d399", text: "#d1fae5", btnBg: "#064e3b" },
+      "Royal Violet":       { bg: "#0f0720", fill: "#c084fc", text: "#f3e8ff", btnBg: "#2e1065" }
+    };
+
+    let currentTheme = themes["Cyan Neon"];
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const presetsEl = document.getElementById("presets");
+
+    Object.entries(themes).forEach(([name, theme]) => {
+      const btn = document.createElement("button");
+      btn.textContent = name;
+      btn.style.background = theme.btnBg;
+      btn.style.color = theme.text;
+      if (theme === currentTheme) btn.classList.add("active");
+      btn.onclick = () => {
+        currentTheme = theme;
+        document.body.style.background = theme.bg;
+        document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      };
+      presetsEl.appendChild(btn);
+    });
+
+    // Precompute inverted cutout holes in normalized triangle coordinates (top = (0, 0))
+    const holes = [];
+    const SQRT3_2 = Math.sqrt(3) / 2;
+
+    function collectHoles(ax, ay, bx, by, cx, cy, depth) {
+      if (depth === 0) return;
+      const abx = (ax + bx) * 0.5, aby = (ay + by) * 0.5;
+      const bcx = (bx + cx) * 0.5, bcy = (by + cy) * 0.5;
+      const cax = (cx + ax) * 0.5, cay = (cy + ay) * 0.5;
+
+      // Slightly expand each cutout by 0.0006 in normalized space so edges stay razor-sharp
+      const mx = (abx + bcx + cax) / 3;
+      const my = (aby + bcy + cay) / 3;
+      const pad = 1.0015;
+      holes.push([
+        mx + (abx - mx) * pad, my + (aby - my) * pad,
+        mx + (bcx - mx) * pad, my + (bcy - my) * pad,
+        mx + (cax - mx) * pad, my + (cay - my) * pad
+      ]);
+
+      collectHoles(ax, ay, abx, aby, cax, cay, depth - 1);
+      collectHoles(abx, aby, bx, by, bcx, bcy, depth - 1);
+      collectHoles(cax, cay, bcx, bcy, cx, cy, depth - 1);
+    }
+
+    // Build 9 levels of cutouts for crisp detail throughout the entire 2x zoom cycle
+    collectHoles(0, 0, -0.5, SQRT3_2, 0.5, SQRT3_2, 9);
+
+    let width = 0, height = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    let phase = 0;
+    let lastTime = performance.now();
+    const speed = 0.55;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      phase = (phase + speed * dt) % 1;
+
+      // Anchor near top-center and scale large enough that outer edges stay outside the viewport
+      const anchorX = width * 0.5;
+      const anchorY = height * 0.08;
+      const baseSize = Math.max(width, height) * 2.2;
+      const scale = baseSize * Math.pow(2, phase);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = currentTheme.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.translate(anchorX, anchorY);
+      ctx.scale(scale, scale);
+
+      // 1. Draw solid outer triangle (zero internal seams)
+      ctx.fillStyle = currentTheme.fill;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-0.5, SQRT3_2);
+      ctx.lineTo(0.5, SQRT3_2);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Carve out all inverted background triangles in one batched path
+      ctx.fillStyle = currentTheme.bg;
+      ctx.beginPath();
+      for (let i = 0; i < holes.length; i++) {
+        const h = holes[i];
+        ctx.moveTo(h[0], h[1]);
+        ctx.lineTo(h[2], h[3]);
+        ctx.lineTo(h[4], h[5]);
+        ctx.closePath();
+      }
+      ctx.fill();
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
