@@ -94,13 +94,12 @@
       precision highp float;
       uniform vec2 uRes;
       uniform float uInvScale;
-      uniform float uPhase;
       uniform vec3 uBg;
       uniform vec3 uFill;
 
-      void main() {
+      float evalSierpinski(vec2 fragCoord) {
         vec2 anchor = vec2(uRes.x * 0.5, uRes.y * 0.90);
-        vec2 p = (gl_FragCoord.xy - anchor) * uInvScale;
+        vec2 p = (fragCoord - anchor) * uInvScale;
         p.y = -p.y;
 
         float yNorm = p.y * 1.15470053838;
@@ -108,28 +107,29 @@
         float v = 0.5 * yNorm + p.x;
 
         if (u < 0.0 || v < 0.0 || (u + v) > 1.0) {
-          gl_FragColor = vec4(uBg, 1.0);
-          return;
+          return 0.0;
         }
 
-        float coverage = 1.0;
-
-        for (int i = 0; i < 11; i++) {
+        for (int i = 0; i < 15; i++) {
           u = fract(u * 2.0);
           v = fract(v * 2.0);
-          float sum = u + v;
-          if (sum > 1.0) {
-            if (i == 10) {
-              // Smoothly dissolve in the deepest level across the zoom cycle so zero pop-in occurs
-              coverage = 1.0 - smoothstep(0.0, 1.0, uPhase);
-            } else {
-              coverage = 0.0;
-            }
-            break;
+          if ((u + v) > 1.0) {
+            return 0.0;
           }
         }
+        return 1.0;
+      }
 
-        gl_FragColor = vec4(mix(uBg, uFill, coverage), 1.0);
+      void main() {
+        // 4x rotated-grid supersampling eliminates all sub-pixel shimmer and edge stair-stepping
+        float c = 0.0;
+        c += evalSierpinski(gl_FragCoord.xy + vec2(-0.375, -0.125));
+        c += evalSierpinski(gl_FragCoord.xy + vec2( 0.125, -0.375));
+        c += evalSierpinski(gl_FragCoord.xy + vec2( 0.375,  0.125));
+        c += evalSierpinski(gl_FragCoord.xy + vec2(-0.125,  0.375));
+        c *= 0.25;
+
+        gl_FragColor = vec4(mix(uBg, uFill, c), 1.0);
       }
     `;
 
@@ -156,7 +156,6 @@
 
     const uRes = gl.getUniformLocation(prog, "uRes");
     const uInvScale = gl.getUniformLocation(prog, "uInvScale");
-    const uPhase = gl.getUniformLocation(prog, "uPhase");
     const uBg = gl.getUniformLocation(prog, "uBg");
     const uFill = gl.getUniformLocation(prog, "uFill");
 
@@ -182,7 +181,6 @@
 
       const scale = baseSize * Math.pow(2, phase);
       gl.uniform1f(uInvScale, 1.0 / scale);
-      gl.uniform1f(uPhase, phase);
       gl.uniform3fv(uBg, currentTheme.bg);
       gl.uniform3fv(uFill, currentTheme.fill);
 
