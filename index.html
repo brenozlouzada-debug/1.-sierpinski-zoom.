@@ -23,14 +23,21 @@
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: center;
-      padding: 8px 12px;
-      border-radius: 12px;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
       background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.14);
       z-index: 10;
+      max-width: 94vw;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
     }
     button {
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -41,23 +48,57 @@
       cursor: pointer;
     }
     button.active { outline: 2px solid #ffffff; outline-offset: 1px; }
+    .speed-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 170px;
+      accent-color: #22d3ee;
+      cursor: pointer;
+    }
+    .speed-val {
+      min-width: 44px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+    }
   </style>
 </head>
 <body>
-  <div class="hud" id="presets"></div>
+  <div class="hud">
+    <div class="presets" id="presets"></div>
+    <div class="speed-row">
+      <label for="speedSlider">Zoom Speed</label>
+      <input id="speedSlider" type="range" min="0.10" max="2.00" step="0.05" value="0.55" />
+      <span class="speed-val" id="speedVal">0.55x</span>
+    </div>
+  </div>
   <canvas id="c"></canvas>
 
   <script>
     const themes = {
-      "Classic Monochrome": { bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a" },
-      "Cyan Neon":          { bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a" },
-      "Sunset Gold":        { bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03" },
-      "Emerald Matrix":     { bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b" },
-      "Royal Violet":       { bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065" }
+      "Classic Monochrome": { bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
+      "Cyan Neon":          { bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
+      "Sunset Gold":        { bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
+      "Emerald Matrix":     { bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
+      "Royal Violet":       { bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
     };
 
     let currentTheme = themes["Cyan Neon"];
     const presetsEl = document.getElementById("presets");
+    const speedSlider = document.getElementById("speedSlider");
+    const speedVal = document.getElementById("speedVal");
+    let speed = parseFloat(speedSlider.value);
+
+    speedSlider.addEventListener("input", () => {
+      speed = parseFloat(speedSlider.value);
+      speedVal.textContent = `${speed.toFixed(2)}x`;
+    });
 
     Object.entries(themes).forEach(([name, theme]) => {
       const btn = document.createElement("button");
@@ -67,6 +108,7 @@
       if (theme === currentTheme) btn.classList.add("active");
       btn.onclick = () => {
         currentTheme = theme;
+        speedSlider.style.accentColor = theme.accent;
         document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
       };
@@ -107,7 +149,6 @@
         float u = 0.5 * yNorm - p.x;
         float v = 0.5 * yNorm + p.x;
 
-        // Exact analytical 1-pixel edge width in barycentric space (zero fwidth seams)
         float px = uInvScale * 1.15470053838;
         float outerEdge = min(min(u, v), 1.0 - (u + v));
         float coverage = smoothstep(-px * 0.75, px * 0.75, outerEdge);
@@ -117,7 +158,6 @@
           return;
         }
 
-        // 11 levels puts the fading level at ~1 pixel wide so the dissolve is completely invisible
         for (int i = 0; i < 11; i++) {
           u = fract(u * 2.0);
           v = fract(v * 2.0);
@@ -181,7 +221,6 @@
 
     let phase = 0;
     let lastTime = performance.now();
-    const speed = 0.55;
 
     function animate(now) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
