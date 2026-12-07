@@ -34,7 +34,7 @@
       gap: 10px;
       padding: 10px 14px;
       border-radius: 14px;
-      background: rgba(15, 23, 42, 0.90);
+      background: rgba(15, 23, 42, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.14);
       z-index: 10;
       max-width: 94vw;
@@ -82,7 +82,7 @@
       transform: translateX(-50%);
       color: rgba(226, 232, 240, 0.82);
       font-size: 0.78rem;
-      background: rgba(15, 23, 42, 0.80);
+      background: rgba(15, 23, 42, 0.82);
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.1);
@@ -106,11 +106,11 @@
 
   <script>
     const themes = {
-      "Classic Monochrome": { bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
-      "Cyan Neon":          { bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
-      "Sunset Gold":        { bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
-      "Emerald Matrix":     { bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
-      "Royal Violet":       { bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
+      "Classic Monochrome": { bgHex: "#09090b", fillHex: "#f4f4f5", bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
+      "Cyan Neon":          { bgHex: "#020617", fillHex: "#22d3ee", bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
+      "Sunset Gold":        { bgHex: "#1c0a00", fillHex: "#fbbf24", bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
+      "Emerald Matrix":     { bgHex: "#021208", fillHex: "#34d399", bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
+      "Royal Violet":       { bgHex: "#0f0720", fillHex: "#c084fc", bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
     };
 
     let currentTheme = themes["Cyan Neon"];
@@ -139,10 +139,7 @@
       presetsEl.appendChild(btn);
     });
 
-    const canvas = document.getElementById("c");
-    const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
-
-    // Build exact 3D Sierpinski Tetrahedron mesh anchored with top apex at (0, 0, 0)
+    // Build 3D Sierpinski Tetrahedron mesh with top apex anchored at (0, 0, 0)
     const H = Math.sqrt(2 / 3);
     const R = Math.sqrt(1 / 3);
     const vTop = [0, 0, 0];
@@ -152,6 +149,7 @@
 
     const positions = [];
     const normals = [];
+    const faces = [];
 
     function pushFace(a, b, c) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -164,6 +162,7 @@
 
       positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
       normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      faces.push({ a, b, c, n: [nx, ny, nz] });
     }
 
     function mid(a, b) {
@@ -186,116 +185,13 @@
       buildTet(ad, db, cd, d, depth - 1);
     }
 
-    // Depth 6 = 4,096 miniature 3D tetrahedrons (16,384 triangles — super fast on any GPU)
-    buildTet(vTop, vB1, vB2, vB3, 6);
+    buildTet(vTop, vB1, vB2, vB3, 5);
 
-    const vsSource = `
-      attribute vec3 aPos;
-      attribute vec3 aNorm;
-      uniform mat4 uMVP;
-      uniform mat3 uNormMat;
-      varying vec3 vNorm;
-      void main() {
-        vNorm = normalize(uNormMat * aNorm);
-        gl_Position = uMVP * vec4(aPos, 1.0);
-      }
-    `;
+    const canvas = document.getElementById("c");
 
-    const fsSource = `
-      precision mediump float;
-      varying vec3 vNorm;
-      uniform vec3 uFill;
-      void main() {
-        vec3 n = normalize(vNorm);
-        if (!gl_FrontFacing) n = -n;
-        float key  = max(dot(n, normalize(vec3(0.6, 0.85, 0.55))), 0.0);
-        float fill = max(dot(n, normalize(vec3(-0.7, -0.3, 0.45))), 0.0) * 0.42;
-        float back = max(dot(n, normalize(vec3(0.0, 0.2, -0.9))), 0.0) * 0.25;
-        float shade = 0.24 + key * 0.85 + fill + back;
-        gl_FragColor = vec4(uFill * shade, 1.0);
-      }
-    `;
-
-    function compile(type, src) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    }
-
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
-    gl.linkProgram(prog);
-    gl.useProgram(prog);
-
-    const posBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
-
-    const normBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
-    const aNorm = gl.getAttribLocation(prog, "aNorm");
-    gl.enableVertexAttribArray(aNorm);
-    gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
-
-    const uMVP = gl.getUniformLocation(prog, "uMVP");
-    const uNormMat = gl.getUniformLocation(prog, "uNormMat");
-    const uFill = gl.getUniformLocation(prog, "uFill");
-
-    gl.enable(gl.DEPTH_TEST);
-
-    // Matrix helpers
-    function mat4Multiply(a, b) {
-      const out = new Float32Array(16);
-      for (let col = 0; col < 4; col++) {
-        for (let row = 0; row < 4; row++) {
-          out[col * 4 + row] =
-            a[0 * 4 + row] * b[col * 4 + 0] +
-            a[1 * 4 + row] * b[col * 4 + 1] +
-            a[2 * 4 + row] * b[col * 4 + 2] +
-            a[3 * 4 + row] * b[col * 4 + 3];
-        }
-      }
-      return out;
-    }
-
-    function mat4Perspective(fov, aspect, near, far) {
-      const f = 1.0 / Math.tan(fov * 0.5);
-      const nf = 1 / (near - far);
-      return new Float32Array([
-        f / aspect, 0, 0, 0,
-        0, f, 0, 0,
-        0, 0, (far + near) * nf, -1,
-        0, 0, 2 * far * near * nf, 0
-      ]);
-    }
-
-    function mat4Translate(x, y, z) {
-      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
-    }
-
-    function mat4Scale(s) {
-      return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]);
-    }
-
-    function mat4RotX(a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
-    }
-
-    function mat4RotY(a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
-    }
-
-    // Interactive orbit & zoom controls
-    let rotY = 0.45, rotX = 0.28;
-    let targetRotY = 0.45, targetRotX = 0.28;
+    // Interactive camera state
+    let rotY = 0.52, rotX = 0.25;
+    let targetRotY = 0.52, targetRotX = 0.25;
     let userZoom = 1.0, targetUserZoom = 1.0;
     let dragging = false, lastX = 0, lastY = 0;
 
@@ -303,3 +199,95 @@
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      targetRotY += dx * 0.008;
+      targetRotX = Math.max(-1.45, Math.min(1.45, targetRotX + dy * 0.008));
+    });
+
+    canvas.addEventListener("pointerup", () => { dragging = false; });
+    canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.92 : 1.08;
+      targetUserZoom = Math.max(0.45, Math.min(3.5, targetUserZoom * factor));
+    }, { passive: false });
+
+    function resetCamera() {
+      targetRotY = 0.52;
+      targetRotX = 0.25;
+      targetUserZoom = 1.0;
+    }
+    canvas.addEventListener("dblclick", resetCamera);
+    document.getElementById("resetCamBtn").addEventListener("click", resetCamera);
+
+    // Try WebGL first, with automatic Canvas 2D 3D fallback so it NEVER renders blank
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+    let useWebGL = false;
+    let prog, uMVP, uNormMat, uFill;
+
+    if (gl) {
+      const vsSource = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        uniform mat4 uMVP;
+        uniform mat3 uNormMat;
+        varying vec3 vNorm;
+        void main() {
+          vNorm = uNormMat * aNorm;
+          gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+      `;
+      const fsSource = `
+        precision mediump float;
+        varying vec3 vNorm;
+        uniform vec3 uFill;
+        void main() {
+          vec3 n = normalize(vNorm);
+          float key  = abs(dot(n, normalize(vec3(0.55, 0.80, 0.60))));
+          float fill = abs(dot(n, normalize(vec3(-0.70, -0.35, 0.45)))) * 0.45;
+          float shade = 0.26 + key * 0.74 + fill;
+          gl_FragColor = vec4(uFill * shade, 1.0);
+        }
+      `;
+      const vs = gl.createShader(gl.VERTEX_SHADER);
+      gl.shaderSource(vs, vsSource);
+      gl.compileShader(vs);
+
+      const fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(fs, fsSource);
+      gl.compileShader(fs);
+
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+
+      if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        useWebGL = true;
+        gl.useProgram(prog);
+
+        const posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(prog, "aPos");
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+        const normBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+        const aNorm = gl.getAttribLocation(prog, "aNorm");
+        gl.enableVertexAttribArray(aNorm);
+        gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+        uMVP = gl.getUniformLocation(prog, "uMVP");
+        uNormMat = gl.getUniformLocation(prog, "uNormMat");
