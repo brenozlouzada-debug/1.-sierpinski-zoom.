@@ -80,7 +80,7 @@
       bottom: 14px;
       left: 50%;
       transform: translateX(-50%);
-      color: rgba(226, 232, 240, 0.78);
+      color: rgba(226, 232, 240, 0.82);
       font-size: 0.78rem;
       background: rgba(15, 23, 42, 0.80);
       padding: 6px 12px;
@@ -140,176 +140,166 @@
     });
 
     const canvas = document.getElementById("c");
-    const gl = canvas.getContext("webgl", {
-      antialias: false,
-      depth: false,
-      stencil: false,
-      alpha: false,
-      preserveDrawingBuffer: false,
-      powerPreference: "high-performance"
-    });
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
+
+    // Build exact 3D Sierpinski Tetrahedron mesh anchored with top apex at (0, 0, 0)
+    const H = Math.sqrt(2 / 3);
+    const R = Math.sqrt(1 / 3);
+    const vTop = [0, 0, 0];
+    const vB1  = [0, -H, R];
+    const vB2  = [-R * Math.sin(Math.PI / 3), -H, -R * 0.5];
+    const vB3  = [ R * Math.sin(Math.PI / 3), -H, -R * 0.5];
+
+    const positions = [];
+    const normals = [];
+
+    function pushFace(a, b, c) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+
+      positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    }
+
+    function mid(a, b) {
+      return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
+    }
+
+    function buildTet(a, b, c, d, depth) {
+      if (depth === 0) {
+        pushFace(a, b, c);
+        pushFace(a, c, d);
+        pushFace(a, d, b);
+        pushFace(b, d, c);
+        return;
+      }
+      const ab = mid(a, b), ac = mid(a, c), ad = mid(a, d);
+      const bc = mid(b, c), cd = mid(c, d), db = mid(d, b);
+      buildTet(a, ab, ac, ad, depth - 1);
+      buildTet(ab, b, bc, db, depth - 1);
+      buildTet(ac, bc, c, cd, depth - 1);
+      buildTet(ad, db, cd, d, depth - 1);
+    }
+
+    // Depth 6 = 4,096 miniature 3D tetrahedrons (16,384 triangles — super fast on any GPU)
+    buildTet(vTop, vB1, vB2, vB3, 6);
 
     const vsSource = `
-      attribute vec2 aPos;
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uMVP;
+      uniform mat3 uNormMat;
+      varying vec3 vNorm;
       void main() {
-        gl_Position = vec4(aPos, 0.0, 1.0);
+        vNorm = normalize(uNormMat * aNorm);
+        gl_Position = uMVP * vec4(aPos, 1.0);
       }
     `;
 
-    // Standard KIFS 3D Sierpinski Tetrahedron (vertices at (1,1,1), (-1,-1,1), (-1,1,-1), (1,-1,-1))
-    // Anchored at top apex v1 = (1, 1, 1) so 2^phase scaling zooms infinitely into that corner
     const fsSource = `
-      precision highp float;
-      uniform vec2 uRes;
-      uniform float uPhase;
-      uniform vec2 uRot;
-      uniform float uUserZoom;
-      uniform vec3 uBg;
+      precision mediump float;
+      varying vec3 vNorm;
       uniform vec3 uFill;
-
-      mat2 rot2(float a) {
-        float c = cos(a), s = sin(a);
-        return mat2(c, -s, s, c);
-      }
-
-      float sdSierpinski(vec3 p) {
-        vec3 v1 = vec3( 1.0,  1.0,  1.0);
-        vec3 v2 = vec3(-1.0, -1.0,  1.0);
-        vec3 v3 = vec3(-1.0,  1.0, -1.0);
-        vec3 v4 = vec3( 1.0, -1.0, -1.0);
-
-        float scale = 1.0;
-        for (int i = 0; i < 10; i++) {
-          vec3 c = v1;
-          float d = dot(p - v1, p - v1);
-
-          float d2 = dot(p - v2, p - v2);
-          if (d2 < d) { d = d2; c = v2; }
-
-          float d3 = dot(p - v3, p - v3);
-          if (d3 < d) { d = d3; c = v3; }
-
-          float d4 = dot(p - v4, p - v4);
-          if (d4 < d) { d = d4; c = v4; }
-
-          p = 2.0 * p - c;
-          scale *= 2.0;
-        }
-
-        // Exact regular tetrahedron SDF for vertices (+-1, +-1, +-1)
-        float dTet = (max(
-          max(-p.x - p.y - p.z,  p.x + p.y - p.z),
-          max( p.x - p.y + p.z, -p.x + p.y + p.z)
-        ) - 1.0) * 0.577350269;
-
-        return dTet / scale;
-      }
-
-      vec3 calcNormal(vec3 p) {
-        vec2 e = vec2(0.001, -0.001);
-        return normalize(
-          e.xyy * sdSierpinski(p + e.xyy) +
-          e.yyx * sdSierpinski(p + e.yyx) +
-          e.yxy * sdSierpinski(p + e.yxy) +
-          e.xxx * sdSierpinski(p + e.xxx)
-        );
-      }
-
       void main() {
-        vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-
-        // Orient tetrahedron so v1=(1,1,1) points straight up (+Y)
-        // Rotate by -45 deg around Y, then +35.264 deg around X
-        vec3 apex = vec3(0.0, 1.7320508, 0.0);
-        vec3 target = vec3(0.0, 0.55, 0.0);
-
-        float camDist = 3.2 / uUserZoom;
-        vec3 ro = vec3(0.0, 0.0, camDist);
-        ro.yz *= rot2(uRot.y);
-        ro.xz *= rot2(uRot.x);
-        ro += target;
-
-        vec3 forward = normalize(target - ro);
-        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));
-        vec3 up = cross(forward, right);
-        vec3 rd = normalize(forward * 1.45 + uv.x * right + uv.y * up);
-
-        float zoomMul = pow(2.0, uPhase);
-
-        float t = 0.0;
-        bool hit = false;
-        for (int i = 0; i < 68; i++) {
-          vec3 pos = ro + rd * t;
-          vec3 sp = apex + (pos - apex) * zoomMul;
-
-          // Map upright space back to canonical (+-1,+-1,+-1) tetrahedron space
-          sp.yz *= rot2(-0.6154797);
-          sp.xz *= rot2(0.78539816);
-
-          float d = sdSierpinski(sp) / zoomMul;
-          if (d < 0.0008 * (1.0 + t * 0.4)) {
-            hit = true;
-            break;
-          }
-          t += d;
-          if (t > 10.0) break;
-        }
-
-        if (!hit) {
-          float vignette = 1.0 - 0.30 * length(uv);
-          gl_FragColor = vec4(uBg * vignette, 1.0);
-          return;
-        }
-
-        vec3 hitPos = ro + rd * t;
-        vec3 sp = apex + (hitPos - apex) * zoomMul;
-        sp.yz *= rot2(-0.6154797);
-        sp.xz *= rot2(0.78539816);
-
-        vec3 n = calcNormal(sp);
-        n.xz *= rot2(-0.78539816);
-        n.yz *= rot2(0.6154797);
-
-        vec3 keyDir = normalize(vec3(0.65, 0.85, 0.55));
-        vec3 fillDir = normalize(vec3(-0.75, -0.35, 0.45));
-        float key = max(dot(n, keyDir), 0.0);
-        float fill = max(dot(n, fillDir), 0.0) * 0.38;
-        float rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5) * 0.35;
-
-        float shade = 0.24 + key * 0.85 + fill;
-        vec3 col = uFill * shade + mix(uFill, vec3(1.0), 0.4) * rim;
-        float fog = exp(-t * 0.10);
-        col = mix(uBg, col, fog);
-
-        gl_FragColor = vec4(col, 1.0);
+        vec3 n = normalize(vNorm);
+        if (!gl_FrontFacing) n = -n;
+        float key  = max(dot(n, normalize(vec3(0.6, 0.85, 0.55))), 0.0);
+        float fill = max(dot(n, normalize(vec3(-0.7, -0.3, 0.45))), 0.0) * 0.42;
+        float back = max(dot(n, normalize(vec3(0.0, 0.2, -0.9))), 0.0) * 0.25;
+        float shade = 0.24 + key * 0.85 + fill + back;
+        gl_FragColor = vec4(uFill * shade, 1.0);
       }
     `;
 
-    function createShader(type, src) {
+    function compile(type, src) {
       const s = gl.createShader(type);
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-        console.error(gl.getShaderInfoLog(s));
-      }
       return s;
     }
 
     const prog = gl.createProgram();
-    gl.attachShader(prog, createShader(gl.VERTEX_SHADER, vsSource));
-    gl.attachShader(prog, createShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
     gl.linkProgram(prog);
     gl.useProgram(prog);
 
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-
+    const posBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
     const aPos = gl.getAttribLocation(prog, "aPos");
     gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
 
-    const uRes = gl.getUniformLocation(prog, "uRes");
-    const uPhase = gl.getUniformLocation(prog, "uPhase");
-    const uRot = gl.getUniformLocation(prog, "uRot");
-    const uUserZoom = gl.getUniformLocation(prog, "uUserZoom");
+    const normBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+    const aNorm = gl.getAttribLocation(prog, "aNorm");
+    gl.enableVertexAttribArray(aNorm);
+    gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    const uMVP = gl.getUniformLocation(prog, "uMVP");
+    const uNormMat = gl.getUniformLocation(prog, "uNormMat");
+    const uFill = gl.getUniformLocation(prog, "uFill");
+
+    gl.enable(gl.DEPTH_TEST);
+
+    // Matrix helpers
+    function mat4Multiply(a, b) {
+      const out = new Float32Array(16);
+      for (let col = 0; col < 4; col++) {
+        for (let row = 0; row < 4; row++) {
+          out[col * 4 + row] =
+            a[0 * 4 + row] * b[col * 4 + 0] +
+            a[1 * 4 + row] * b[col * 4 + 1] +
+            a[2 * 4 + row] * b[col * 4 + 2] +
+            a[3 * 4 + row] * b[col * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    function mat4Perspective(fov, aspect, near, far) {
+      const f = 1.0 / Math.tan(fov * 0.5);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function mat4Translate(x, y, z) {
+      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+    }
+
+    function mat4Scale(s) {
+      return new Float32Array([s,0,0,0, 0,s,0,0, 0,0,s,0, 0,0,0,1]);
+    }
+
+    function mat4RotX(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+    }
+
+    function mat4RotY(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
+    }
+
+    // Interactive orbit & zoom controls
+    let rotY = 0.45, rotX = 0.28;
+    let targetRotY = 0.45, targetRotX = 0.28;
+    let userZoom = 1.0, targetUserZoom = 1.0;
+    let dragging = false, lastX = 0, lastY = 0;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
