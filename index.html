@@ -3,102 +3,43 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Sierpiński Tetrahedron — Endless Fractal Zoom</title>
+  <title>3D Sierpiński Tetrahedron</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #020617;
-      user-select: none;
-      touch-action: none;
-    }
-    canvas {
-      display: block;
-      width: 100vw;
-      height: 100vh;
-      cursor: grab;
-    }
-    canvas:active {
-      cursor: grabbing;
-    }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #020617; user-select: none; touch-action: none; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+    canvas:active { cursor: grabbing; }
     .hud {
-      position: fixed;
-      top: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      z-index: 10;
-      max-width: 94vw;
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 10px 14px; border-radius: 14px;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(255, 255, 255, 0.16);
+      z-index: 10; max-width: 95vw;
     }
-    .presets {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: center;
-    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
     button {
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px;
+      padding: 6px 11px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
     }
     button.active { outline: 2px solid #ffffff; outline-offset: 1px; }
-    .controls-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      color: #e2e8f0;
-      font-size: 0.82rem;
-      font-weight: 600;
-    }
-    input[type="range"] {
-      width: 150px;
-      accent-color: #22d3ee;
-      cursor: pointer;
-    }
-    .speed-val {
-      min-width: 44px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-      color: #f8fafc;
-    }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; color: #f1f5f9; font-size: 0.8rem; font-weight: 600; }
+    input[type="range"] { width: 145px; accent-color: #22d3ee; cursor: pointer; }
     .hint {
-      position: fixed;
-      bottom: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      color: rgba(226, 232, 240, 0.82);
-      font-size: 0.78rem;
-      background: rgba(15, 23, 42, 0.82);
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      pointer-events: none;
-      white-space: nowrap;
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      color: #cbd5e1; font-size: 0.78rem; background: rgba(15, 23, 42, 0.85);
+      padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12);
+      pointer-events: none; white-space: nowrap;
     }
   </style>
 </head>
 <body>
   <div class="hud">
     <div class="presets" id="presets"></div>
-    <div class="controls-row">
+    <div class="controls">
       <label for="speedSlider">Zoom Speed</label>
-      <input id="speedSlider" type="range" min="0.00" max="1.60" step="0.05" value="0.45" />
-      <span class="speed-val" id="speedVal">0.45x</span>
-      <button id="resetCamBtn" style="background:#1e293b;color:#f8fafc;">Reset View</button>
+      <input id="speedSlider" type="range" min="0" max="1.5" step="0.05" value="0.45" />
+      <span id="speedVal">0.45x</span>
+      <button id="resetBtn" style="background:#1e293b;color:#f8fafc;">Reset View</button>
     </div>
   </div>
   <canvas id="c"></canvas>
@@ -106,11 +47,11 @@
 
   <script>
     const themes = {
-      "Classic Monochrome": { bgHex: "#09090b", fillHex: "#f4f4f5", bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
-      "Cyan Neon":          { bgHex: "#020617", fillHex: "#22d3ee", bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
-      "Sunset Gold":        { bgHex: "#1c0a00", fillHex: "#fbbf24", bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
-      "Emerald Matrix":     { bgHex: "#021208", fillHex: "#34d399", bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
-      "Royal Violet":       { bgHex: "#0f0720", fillHex: "#c084fc", bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
+      "Classic Monochrome": { bgHex: "#09090b", bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
+      "Cyan Neon":          { bgHex: "#020617", bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
+      "Sunset Gold":        { bgHex: "#1c0a00", bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
+      "Emerald Matrix":     { bgHex: "#021208", bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
+      "Royal Violet":       { bgHex: "#0f0720", bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
     };
 
     let currentTheme = themes["Cyan Neon"];
@@ -119,39 +60,38 @@
     const speedVal = document.getElementById("speedVal");
     let speed = parseFloat(speedSlider.value);
 
-    speedSlider.addEventListener("input", () => {
+    speedSlider.oninput = () => {
       speed = parseFloat(speedSlider.value);
-      speedVal.textContent = `${speed.toFixed(2)}x`;
-    });
+      speedVal.textContent = speed.toFixed(2) + "x";
+    };
 
-    Object.entries(themes).forEach(([name, theme]) => {
+    Object.entries(themes).forEach(([name, t]) => {
       const btn = document.createElement("button");
       btn.textContent = name;
-      btn.style.background = theme.btnBg;
-      btn.style.color = theme.text;
-      if (theme === currentTheme) btn.classList.add("active");
+      btn.style.background = t.btnBg;
+      btn.style.color = t.text;
+      if (t === currentTheme) btn.classList.add("active");
       btn.onclick = () => {
-        currentTheme = theme;
-        speedSlider.style.accentColor = theme.accent;
-        document.querySelectorAll("#presets button").forEach(b => b.classList.remove("active"));
+        currentTheme = t;
+        speedSlider.style.accentColor = t.accent;
+        presetsEl.querySelectorAll("button").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
       };
       presetsEl.appendChild(btn);
     });
 
-    // Build 3D Sierpinski Tetrahedron mesh with top apex anchored at (0, 0, 0)
-    const H = Math.sqrt(2 / 3);
-    const R = Math.sqrt(1 / 3);
-    const vTop = [0, 0, 0];
-    const vB1  = [0, -H, R];
-    const vB2  = [-R * Math.sin(Math.PI / 3), -H, -R * 0.5];
-    const vB3  = [ R * Math.sin(Math.PI / 3), -H, -R * 0.5];
+    // Regular tetrahedron centered near origin, top apex at (0, +0.612, 0)
+    const S = 0.6123724;
+    const v0 = [ 0,  S,  0];
+    const v1 = [ 0, -S / 3,  0.942809 * S * 1.632993];
+    const v2 = [-0.816497 * S * 1.632993, -S / 3, -0.471405 * S * 1.632993];
+    const v3 = [ 0.816497 * S * 1.632993, -S / 3, -0.471405 * S * 1.632993];
 
-    const positions = [];
-    const normals = [];
-    const faces = [];
+    const posArr = [];
+    const normArr = [];
+    const triList = [];
 
-    function pushFace(a, b, c) {
+    function addTri(a, b, c) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       let nx = uy * vz - uz * vy;
@@ -159,135 +99,152 @@
       let nz = ux * vy - uy * vx;
       const len = Math.hypot(nx, ny, nz) || 1;
       nx /= len; ny /= len; nz /= len;
-
-      positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-      normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-      faces.push({ a, b, c, n: [nx, ny, nz] });
+      posArr.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      normArr.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      triList.push({ a, b, c, n: [nx, ny, nz] });
     }
 
     function mid(a, b) {
       return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
     }
 
-    function buildTet(a, b, c, d, depth) {
+    function subdivide(a, b, c, d, depth) {
       if (depth === 0) {
-        pushFace(a, b, c);
-        pushFace(a, c, d);
-        pushFace(a, d, b);
-        pushFace(b, d, c);
+        addTri(a, b, c);
+        addTri(a, c, d);
+        addTri(a, d, b);
+        addTri(b, d, c);
         return;
       }
       const ab = mid(a, b), ac = mid(a, c), ad = mid(a, d);
       const bc = mid(b, c), cd = mid(c, d), db = mid(d, b);
-      buildTet(a, ab, ac, ad, depth - 1);
-      buildTet(ab, b, bc, db, depth - 1);
-      buildTet(ac, bc, c, cd, depth - 1);
-      buildTet(ad, db, cd, d, depth - 1);
+      subdivide(a, ab, ac, ad, depth - 1);
+      subdivide(ab, b, bc, db, depth - 1);
+      subdivide(ac, bc, c, cd, depth - 1);
+      subdivide(ad, db, cd, d, depth - 1);
     }
 
-    buildTet(vTop, vB1, vB2, vB3, 5);
+    subdivide(v0, v1, v2, v3, 5);
 
     const canvas = document.getElementById("c");
+    let rotY = 0.5, rotX = 0.25, tRotY = 0.5, tRotX = 0.25;
+    let userZoom = 1.0, tUserZoom = 1.0;
+    let dragging = false, lx = 0, ly = 0;
 
-    // Interactive camera state
-    let rotY = 0.52, rotX = 0.25;
-    let targetRotY = 0.52, targetRotX = 0.25;
-    let userZoom = 1.0, targetUserZoom = 1.0;
-    let dragging = false, lastX = 0, lastY = 0;
-
-    canvas.addEventListener("pointerdown", (e) => {
-      dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
-    });
-
-    canvas.addEventListener("pointermove", (e) => {
+    canvas.onpointerdown = (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); };
+    canvas.onpointermove = (e) => {
       if (!dragging) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      targetRotY += dx * 0.008;
-      targetRotX = Math.max(-1.45, Math.min(1.45, targetRotX + dy * 0.008));
-    });
-
-    canvas.addEventListener("pointerup", () => { dragging = false; });
-    canvas.addEventListener("pointercancel", () => { dragging = false; });
-
+      tRotY += (e.clientX - lx) * 0.008;
+      tRotX = Math.max(-1.4, Math.min(1.4, tRotX + (e.clientY - ly) * 0.008));
+      lx = e.clientX; ly = e.clientY;
+    };
+    canvas.onpointerup = () => { dragging = false; };
+    canvas.onpointercancel = () => { dragging = false; };
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const factor = e.deltaY > 0 ? 0.92 : 1.08;
-      targetUserZoom = Math.max(0.45, Math.min(3.5, targetUserZoom * factor));
+      tUserZoom = Math.max(0.45, Math.min(3.5, tUserZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
     }, { passive: false });
 
-    function resetCamera() {
-      targetRotY = 0.52;
-      targetRotX = 0.25;
-      targetUserZoom = 1.0;
-    }
-    canvas.addEventListener("dblclick", resetCamera);
-    document.getElementById("resetCamBtn").addEventListener("click", resetCamera);
+    function resetCam() { tRotY = 0.5; tRotX = 0.25; tUserZoom = 1.0; }
+    canvas.ondblclick = resetCam;
+    document.getElementById("resetBtn").onclick = resetCam;
 
-    // Try WebGL first, with automatic Canvas 2D 3D fallback so it NEVER renders blank
     const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
-    let useWebGL = false;
-    let prog, uMVP, uNormMat, uFill;
+    let webglReady = false, uMVP, uRot, uFill;
 
     if (gl) {
-      const vsSource = `
+      const vs = gl.createShader(gl.VERTEX_SHADER);
+      gl.shaderSource(vs, `
         attribute vec3 aPos;
         attribute vec3 aNorm;
         uniform mat4 uMVP;
-        uniform mat3 uNormMat;
-        varying vec3 vNorm;
+        uniform mat3 uRot;
+        varying vec3 vN;
         void main() {
-          vNorm = uNormMat * aNorm;
+          vN = uRot * aNorm;
           gl_Position = uMVP * vec4(aPos, 1.0);
         }
-      `;
-      const fsSource = `
-        precision mediump float;
-        varying vec3 vNorm;
-        uniform vec3 uFill;
-        void main() {
-          vec3 n = normalize(vNorm);
-          float key  = abs(dot(n, normalize(vec3(0.55, 0.80, 0.60))));
-          float fill = abs(dot(n, normalize(vec3(-0.70, -0.35, 0.45)))) * 0.45;
-          float shade = 0.26 + key * 0.74 + fill;
-          gl_FragColor = vec4(uFill * shade, 1.0);
-        }
-      `;
-      const vs = gl.createShader(gl.VERTEX_SHADER);
-      gl.shaderSource(vs, vsSource);
+      `);
       gl.compileShader(vs);
 
       const fs = gl.createShader(gl.FRAGMENT_SHADER);
-      gl.shaderSource(fs, fsSource);
+      gl.shaderSource(fs, `
+        precision mediump float;
+        varying vec3 vN;
+        uniform vec3 uFill;
+        void main() {
+          vec3 n = normalize(vN);
+          float k = abs(dot(n, normalize(vec3(0.55, 0.85, 0.55))));
+          float f = abs(dot(n, normalize(vec3(-0.75, -0.30, 0.45)))) * 0.4;
+          gl_FragColor = vec4(uFill * (0.28 + k * 0.72 + f), 1.0);
+        }
+      `);
       gl.compileShader(fs);
 
-      prog = gl.createProgram();
+      const prog = gl.createProgram();
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
       gl.linkProgram(prog);
 
       if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        useWebGL = true;
+        webglReady = true;
         gl.useProgram(prog);
 
-        const posBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+        const pb = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(posArr), gl.STATIC_DRAW);
         const aPos = gl.getAttribLocation(prog, "aPos");
         gl.enableVertexAttribArray(aPos);
         gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
 
-        const normBuf = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+        const nb = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, nb);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normArr), gl.STATIC_DRAW);
         const aNorm = gl.getAttribLocation(prog, "aNorm");
         gl.enableVertexAttribArray(aNorm);
         gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
 
         uMVP = gl.getUniformLocation(prog, "uMVP");
-        uNormMat = gl.getUniformLocation(prog, "uNormMat");
+        uRot = gl.getUniformLocation(prog, "uRot");
+        uFill = gl.getUniformLocation(prog, "uFill");
+        gl.enable(gl.DEPTH_TEST);
+      }
+    }
+
+    const ctx2d = webglReady ? null : canvas.getContext("2d");
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      if (webglReady) gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    window.onresize = resize;
+    resize();
+
+    function mul4(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+        }
+      }
+      return o;
+    }
+
+    let phase = 0, last = performance.now();
+    const count = posArr.length / 3;
+
+    function frame(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      phase = (phase + speed * dt) % 1;
+
+      rotY += (tRotY - rotY) * 0.14;
+      rotX += (tRotX - rotX) * 0.14;
+      userZoom += (tUserZoom - userZoom) * 0.14;
+
+      // Scale anchored at top apex v0 = (0, S, 0) so zooming by 2^phase loops seamlessly
+      const s = Math.pow(2, phase);
+      const ay = S * (1 - s);
+
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
