@@ -46,205 +46,197 @@
   <div class="hint">Drag to rotate 3D perspective • Scroll to zoom • Double-click to reset</div>
 
   <script>
-    const themes = {
-      "Classic Monochrome": { bgHex: "#09090b", bg: [0.035, 0.035, 0.043], fill: [0.957, 0.957, 0.961], text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
-      "Cyan Neon":          { bgHex: "#020617", bg: [0.008, 0.024, 0.090], fill: [0.133, 0.827, 0.933], text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
-      "Sunset Gold":        { bgHex: "#1c0a00", bg: [0.110, 0.039, 0.000], fill: [0.984, 0.749, 0.141], text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
-      "Emerald Matrix":     { bgHex: "#021208", bg: [0.008, 0.071, 0.031], fill: [0.204, 0.827, 0.600], text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
-      "Royal Violet":       { bgHex: "#0f0720", bg: [0.059, 0.027, 0.125], fill: [0.753, 0.518, 0.988], text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
-    };
+    window.addEventListener("DOMContentLoaded", function () {
+      var themes = [
+        { name: "Classic Monochrome", bg: "#09090b", rgb:, text: "#fafafa", btnBg: "#27272a", accent: "#f4f4f5" },
+        { name: "Cyan Neon",          bg: "#020617", rgb:,  text: "#ecfeff", btnBg: "#0f172a", accent: "#22d3ee" },
+        { name: "Sunset Gold",        bg: "#1c0a00", rgb:,  text: "#fef3c7", btnBg: "#451a03", accent: "#fbbf24" },
+        { name: "Emerald Matrix",     bg: "#021208", rgb:,  text: "#d1fae5", btnBg: "#064e3b", accent: "#34d399" },
+        { name: "Royal Violet",       bg: "#0f0720", rgb:, text: "#f3e8ff", btnBg: "#2e1065", accent: "#c084fc" }
+      ];
 
-    let currentTheme = themes["Cyan Neon"];
-    const presetsEl = document.getElementById("presets");
-    const speedSlider = document.getElementById("speedSlider");
-    const speedVal = document.getElementById("speedVal");
-    let speed = parseFloat(speedSlider.value);
+      var currentTheme = themes[1];
+      var presetsEl = document.getElementById("presets");
+      var speedSlider = document.getElementById("speedSlider");
+      var speedVal = document.getElementById("speedVal");
+      var speed = parseFloat(speedSlider.value);
 
-    speedSlider.oninput = () => {
-      speed = parseFloat(speedSlider.value);
-      speedVal.textContent = speed.toFixed(2) + "x";
-    };
-
-    Object.entries(themes).forEach(([name, t]) => {
-      const btn = document.createElement("button");
-      btn.textContent = name;
-      btn.style.background = t.btnBg;
-      btn.style.color = t.text;
-      if (t === currentTheme) btn.classList.add("active");
-      btn.onclick = () => {
-        currentTheme = t;
-        speedSlider.style.accentColor = t.accent;
-        presetsEl.querySelectorAll("button").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
+      speedSlider.oninput = function () {
+        speed = parseFloat(speedSlider.value);
+        speedVal.textContent = speed.toFixed(2) + "x";
       };
-      presetsEl.appendChild(btn);
+
+      for (var i = 0; i < themes.length; i++) {
+        (function (t) {
+          var btn = document.createElement("button");
+          btn.textContent = t.name;
+          btn.style.background = t.btnBg;
+          btn.style.color = t.text;
+          if (t === currentTheme) btn.classList.add("active");
+          btn.onclick = function () {
+            currentTheme = t;
+            speedSlider.style.accentColor = t.accent;
+            var allBtns = presetsEl.querySelectorAll("button");
+            for (var j = 0; j < allBtns.length; j++) allBtns[j].classList.remove("active");
+            btn.classList.add("active");
+          };
+          presetsEl.appendChild(btn);
+        })(themes[i]);
+      }
+
+      // Build 3D Sierpinski Tetrahedron (Depth 4 = 256 pyramids = 1,024 crisp 3D faces at 60+ FPS)
+      var S = 0.65;
+      var v0 = [0, S, 0];
+      var v1 = [0, -S / 3, 0.9428 * S * 1.633];
+      var v2 = [-0.8165 * S * 1.633, -S / 3, -0.4714 * S * 1.633];
+      var v3 = [0.8165 * S * 1.633, -S / 3, -0.4714 * S * 1.633];
+
+      var faces = [];
+      function addFace(a, b, c) {
+        var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        var vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        var nx = uy * vz - uz * vy;
+        var ny = uz * vx - ux * vz;
+        var nz = ux * vy - uy * vx;
+        var len = Math.hypot(nx, ny, nz) || 1;
+        faces.push({ a: a, b: b, c: c, nx: nx / len, ny: ny / len, nz: nz / len });
+      }
+
+      function mid(a, b) {
+        return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
+      }
+
+      function build(a, b, c, d, depth) {
+        if (depth === 0) {
+          addFace(a, b, c);
+          addFace(a, c, d);
+          addFace(a, d, b);
+          addFace(b, d, c);
+          return;
+        }
+        var ab = mid(a, b), ac = mid(a, c), ad = mid(a, d);
+        var bc = mid(b, c), cd = mid(c, d), db = mid(d, b);
+        build(a, ab, ac, ad, depth - 1);
+        build(ab, b, bc, db, depth - 1);
+        build(ac, bc, c, cd, depth - 1);
+        build(ad, db, cd, d, depth - 1);
+      }
+
+      build(v0, v1, v2, v3, 4);
+
+      var canvas = document.getElementById("c");
+      var ctx = canvas.getContext("2d");
+
+      var rotY = 0.55, rotX = 0.28, tRotY = 0.55, tRotX = 0.28;
+      var userZoom = 1.0, tUserZoom = 1.0;
+      var dragging = false, lx = 0, ly = 0;
+
+      canvas.onpointerdown = function (e) {
+        dragging = true;
+        lx = e.clientX;
+        ly = e.clientY;
+      };
+      window.onpointermove = function (e) {
+        if (!dragging) return;
+        tRotY += (e.clientX - lx) * 0.008;
+        tRotX = Math.max(-1.4, Math.min(1.4, tRotX + (e.clientY - ly) * 0.008));
+        lx = e.clientX;
+        ly = e.clientY;
+      };
+      window.onpointerup = function () { dragging = false; };
+
+      canvas.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        tUserZoom = Math.max(0.45, Math.min(3.5, tUserZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      }, { passive: false });
+
+      function resetCam() { tRotY = 0.55; tRotX = 0.28; tUserZoom = 1.0; }
+      canvas.ondblclick = resetCam;
+      document.getElementById("resetBtn").onclick = resetCam;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.onresize = resize;
+      resize();
+
+      var phase = 0;
+      var last = performance.now();
+
+      function draw(now) {
+        var dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        phase = (phase + speed * dt) % 1;
+
+        rotY += (tRotY - rotY) * 0.14;
+        rotX += (tRotX - rotX) * 0.14;
+        userZoom += (tUserZoom - userZoom) * 0.14;
+
+        var w = canvas.width, h = canvas.height;
+        ctx.fillStyle = currentTheme.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        var s = Math.pow(2, phase);
+        var ay = S * (1 - s);
+        var cy = Math.cos(rotY), sy = Math.sin(rotY);
+        var cx = Math.cos(rotX), sx = Math.sin(rotX);
+        var fov = Math.min(w, h) * 0.95 * userZoom;
+
+        function project(p) {
+          var x = p[0] * s;
+          var y = p[1] * s + ay;
+          var z = p[2] * s;
+
+          var x1 = x * cy + z * sy;
+          var z1 = -x * sy + z * cy;
+          var y2 = y * cx - z1 * sx - 0.10;
+          var z2 = y * sx + z1 * cx + 2.35;
+
+          var k = fov / Math.max(z2, 0.12);
+          return [w * 0.5 + x1 * k, h * 0.5 - y2 * k, z2];
+        }
+
+        var projected = new Array(faces.length);
+        for (var i = 0; i < faces.length; i++) {
+          var f = faces[i];
+          var pa = project(f.a);
+          var pb = project(f.b);
+          var pc = project(f.c);
+          projected[i] = {
+            pa: pa, pb: pb, pc: pc,
+            z: (pa[2] + pb[2] + pc[2]) * 0.3333,
+            nx: f.nx, ny: f.ny, nz: f.nz
+          };
+        }
+
+        projected.sort(function (a, b) { return b.z - a.z; });
+
+        var r = currentTheme.rgb[0];
+        var g = currentTheme.rgb[1];
+        var b = currentTheme.rgb[2];
+
+        for (var i = 0; i < projected.length; i++) {
+          var t = projected[i];
+          var rnx = t.nx * cy + t.nz * sy;
+          var rnz = -t.nx * sy + t.nz * cy;
+          var rny = t.ny * cx - rnz * sx;
+          var shade = Math.min(1, 0.30 + Math.abs(rnx * 0.55 + rny * 0.80 + rnz * 0.45) * 0.70);
+
+          ctx.fillStyle = "rgb(" + ((r * shade) | 0) + "," + ((g * shade) | 0) + "," + ((b * shade) | 0) + ")";
+          ctx.beginPath();
+          ctx.moveTo(t.pa[0], t.pa[1]);
+          ctx.lineTo(t.pb[0], t.pb[1]);
+          ctx.lineTo(t.pc[0], t.pc[1]);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        requestAnimationFrame(draw);
+      }
+
+      requestAnimationFrame(draw);
     });
-
-    // Regular tetrahedron centered near origin, top apex at (0, +0.612, 0)
-    const S = 0.6123724;
-    const v0 = [ 0,  S,  0];
-    const v1 = [ 0, -S / 3,  0.942809 * S * 1.632993];
-    const v2 = [-0.816497 * S * 1.632993, -S / 3, -0.471405 * S * 1.632993];
-    const v3 = [ 0.816497 * S * 1.632993, -S / 3, -0.471405 * S * 1.632993];
-
-    const posArr = [];
-    const normArr = [];
-    const triList = [];
-
-    function addTri(a, b, c) {
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-      let nx = uy * vz - uz * vy;
-      let ny = uz * vx - ux * vz;
-      let nz = ux * vy - uy * vx;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len; ny /= len; nz /= len;
-      posArr.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-      normArr.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-      triList.push({ a, b, c, n: [nx, ny, nz] });
-    }
-
-    function mid(a, b) {
-      return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
-    }
-
-    function subdivide(a, b, c, d, depth) {
-      if (depth === 0) {
-        addTri(a, b, c);
-        addTri(a, c, d);
-        addTri(a, d, b);
-        addTri(b, d, c);
-        return;
-      }
-      const ab = mid(a, b), ac = mid(a, c), ad = mid(a, d);
-      const bc = mid(b, c), cd = mid(c, d), db = mid(d, b);
-      subdivide(a, ab, ac, ad, depth - 1);
-      subdivide(ab, b, bc, db, depth - 1);
-      subdivide(ac, bc, c, cd, depth - 1);
-      subdivide(ad, db, cd, d, depth - 1);
-    }
-
-    subdivide(v0, v1, v2, v3, 5);
-
-    const canvas = document.getElementById("c");
-    let rotY = 0.5, rotX = 0.25, tRotY = 0.5, tRotX = 0.25;
-    let userZoom = 1.0, tUserZoom = 1.0;
-    let dragging = false, lx = 0, ly = 0;
-
-    canvas.onpointerdown = (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); };
-    canvas.onpointermove = (e) => {
-      if (!dragging) return;
-      tRotY += (e.clientX - lx) * 0.008;
-      tRotX = Math.max(-1.4, Math.min(1.4, tRotX + (e.clientY - ly) * 0.008));
-      lx = e.clientX; ly = e.clientY;
-    };
-    canvas.onpointerup = () => { dragging = false; };
-    canvas.onpointercancel = () => { dragging = false; };
-    canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      tUserZoom = Math.max(0.45, Math.min(3.5, tUserZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
-    }, { passive: false });
-
-    function resetCam() { tRotY = 0.5; tRotX = 0.25; tUserZoom = 1.0; }
-    canvas.ondblclick = resetCam;
-    document.getElementById("resetBtn").onclick = resetCam;
-
-    const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
-    let webglReady = false, uMVP, uRot, uFill;
-
-    if (gl) {
-      const vs = gl.createShader(gl.VERTEX_SHADER);
-      gl.shaderSource(vs, `
-        attribute vec3 aPos;
-        attribute vec3 aNorm;
-        uniform mat4 uMVP;
-        uniform mat3 uRot;
-        varying vec3 vN;
-        void main() {
-          vN = uRot * aNorm;
-          gl_Position = uMVP * vec4(aPos, 1.0);
-        }
-      `);
-      gl.compileShader(vs);
-
-      const fs = gl.createShader(gl.FRAGMENT_SHADER);
-      gl.shaderSource(fs, `
-        precision mediump float;
-        varying vec3 vN;
-        uniform vec3 uFill;
-        void main() {
-          vec3 n = normalize(vN);
-          float k = abs(dot(n, normalize(vec3(0.55, 0.85, 0.55))));
-          float f = abs(dot(n, normalize(vec3(-0.75, -0.30, 0.45)))) * 0.4;
-          gl_FragColor = vec4(uFill * (0.28 + k * 0.72 + f), 1.0);
-        }
-      `);
-      gl.compileShader(fs);
-
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-
-      if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-        webglReady = true;
-        gl.useProgram(prog);
-
-        const pb = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, pb);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(posArr), gl.STATIC_DRAW);
-        const aPos = gl.getAttribLocation(prog, "aPos");
-        gl.enableVertexAttribArray(aPos);
-        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
-
-        const nb = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, nb);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normArr), gl.STATIC_DRAW);
-        const aNorm = gl.getAttribLocation(prog, "aNorm");
-        gl.enableVertexAttribArray(aNorm);
-        gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
-
-        uMVP = gl.getUniformLocation(prog, "uMVP");
-        uRot = gl.getUniformLocation(prog, "uRot");
-        uFill = gl.getUniformLocation(prog, "uFill");
-        gl.enable(gl.DEPTH_TEST);
-      }
-    }
-
-    const ctx2d = webglReady ? null : canvas.getContext("2d");
-
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      if (webglReady) gl.viewport(0, 0, canvas.width, canvas.height);
-    }
-    window.onresize = resize;
-    resize();
-
-    function mul4(a, b) {
-      const o = new Float32Array(16);
-      for (let c = 0; c < 4; c++) {
-        for (let r = 0; r < 4; r++) {
-          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
-        }
-      }
-      return o;
-    }
-
-    let phase = 0, last = performance.now();
-    const count = posArr.length / 3;
-
-    function frame(now) {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      phase = (phase + speed * dt) % 1;
-
-      rotY += (tRotY - rotY) * 0.14;
-      rotX += (tRotX - rotX) * 0.14;
-      userZoom += (tUserZoom - userZoom) * 0.14;
-
-      // Scale anchored at top apex v0 = (0, S, 0) so zooming by 2^phase loops seamlessly
-      const s = Math.pow(2, phase);
-      const ay = S * (1 - s);
-
-      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  </script>
+</body>
+</html>
