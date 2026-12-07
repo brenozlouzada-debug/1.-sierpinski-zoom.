@@ -94,6 +94,7 @@
       precision highp float;
       uniform vec2 uRes;
       uniform float uInvScale;
+      uniform float uPhase;
       uniform vec3 uBg;
       uniform vec3 uFill;
 
@@ -111,18 +112,24 @@
           return;
         }
 
-        float inside = 1.0;
+        float coverage = 1.0;
 
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 11; i++) {
           u = fract(u * 2.0);
           v = fract(v * 2.0);
-          if ((u + v) > 1.0) {
-            inside = 0.0;
+          float sum = u + v;
+          if (sum > 1.0) {
+            if (i == 10) {
+              // Smoothly dissolve in the deepest level across the zoom cycle so zero pop-in occurs
+              coverage = 1.0 - smoothstep(0.0, 1.0, uPhase);
+            } else {
+              coverage = 0.0;
+            }
             break;
           }
         }
 
-        gl_FragColor = vec4(mix(uBg, uFill, inside), 1.0);
+        gl_FragColor = vec4(mix(uBg, uFill, coverage), 1.0);
       }
     `;
 
@@ -149,6 +156,7 @@
 
     const uRes = gl.getUniformLocation(prog, "uRes");
     const uInvScale = gl.getUniformLocation(prog, "uInvScale");
+    const uPhase = gl.getUniformLocation(prog, "uPhase");
     const uBg = gl.getUniformLocation(prog, "uBg");
     const uFill = gl.getUniformLocation(prog, "uFill");
 
@@ -174,6 +182,7 @@
 
       const scale = baseSize * Math.pow(2, phase);
       gl.uniform1f(uInvScale, 1.0 / scale);
+      gl.uniform1f(uPhase, phase);
       gl.uniform3fv(uBg, currentTheme.bg);
       gl.uniform3fv(uFill, currentTheme.fill);
 
