@@ -80,9 +80,9 @@
       bottom: 14px;
       left: 50%;
       transform: translateX(-50%);
-      color: rgba(226, 232, 240, 0.72);
+      color: rgba(226, 232, 240, 0.78);
       font-size: 0.78rem;
-      background: rgba(15, 23, 42, 0.75);
+      background: rgba(15, 23, 42, 0.80);
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.1);
@@ -102,7 +102,7 @@
     </div>
   </div>
   <canvas id="c"></canvas>
-  <div class="hint">Drag to rotate 3D perspective • Scroll / Pinch to zoom • Double-click to reset</div>
+  <div class="hint">Drag to rotate 3D perspective • Scroll to zoom • Double-click to reset</div>
 
   <script>
     const themes = {
@@ -156,7 +156,8 @@
       }
     `;
 
-    // GPU Raymarched 3D Sierpinski Tetrahedron (KIFS) with seamless 2x inward zoom
+    // Standard KIFS 3D Sierpinski Tetrahedron (vertices at (1,1,1), (-1,-1,1), (-1,1,-1), (1,-1,-1))
+    // Anchored at top apex v1 = (1, 1, 1) so 2^phase scaling zooms infinitely into that corner
     const fsSource = `
       precision highp float;
       uniform vec2 uRes;
@@ -171,63 +172,59 @@
         return mat2(c, -s, s, c);
       }
 
-      // Distance estimator for 3D Sierpinski Tetrahedron anchored at top apex (0, 1, 0)
-      float sdSierpinski3D(vec3 p) {
-        // Shift so top apex sits at origin (0, 0, 0) for seamless 2x scaling
-        p.y -= 1.0;
-
-        vec3 a1 = vec3( 0.0,  0.0,  0.0);
-        vec3 a2 = vec3(-0.942809, -1.333333,  0.0);
-        vec3 a3 = vec3( 0.471405, -1.333333,  0.816497);
-        vec3 a4 = vec3( 0.471405, -1.333333, -0.816497);
+      float sdSierpinski(vec3 p) {
+        vec3 v1 = vec3( 1.0,  1.0,  1.0);
+        vec3 v2 = vec3(-1.0, -1.0,  1.0);
+        vec3 v3 = vec3(-1.0,  1.0, -1.0);
+        vec3 v4 = vec3( 1.0, -1.0, -1.0);
 
         float scale = 1.0;
-        for (int i = 0; i < 11; i++) {
-          vec3 c = a1;
-          float d = dot(p - a1, p - a1);
+        for (int i = 0; i < 10; i++) {
+          vec3 c = v1;
+          float d = dot(p - v1, p - v1);
 
-          float d2 = dot(p - a2, p - a2);
-          if (d2 < d) { d = d2; c = a2; }
+          float d2 = dot(p - v2, p - v2);
+          if (d2 < d) { d = d2; c = v2; }
 
-          float d3 = dot(p - a3, p - a3);
-          if (d3 < d) { d = d3; c = a3; }
+          float d3 = dot(p - v3, p - v3);
+          if (d3 < d) { d = d3; c = v3; }
 
-          float d4 = dot(p - a4, p - a4);
-          if (d4 < d) { d = d4; c = a4; }
+          float d4 = dot(p - v4, p - v4);
+          if (d4 < d) { d = d4; c = v4; }
 
           p = 2.0 * p - c;
           scale *= 2.0;
         }
 
-        // Exact tetrahedron half-plane distance at finest scale
-        vec3 q = p + vec3(0.0, 1.0, 0.0);
-        float dPlane = max(
-          max(dot(q, vec3( 0.0,       0.333333,  0.942809)) - 0.333333,
-              dot(q, vec3( 0.816497,  0.333333, -0.471405)) - 0.333333),
-          max(dot(q, vec3(-0.816497,  0.333333, -0.471405)) - 0.333333,
-              -q.y - 0.333333)
-        );
-        return dPlane / scale;
+        // Exact regular tetrahedron SDF for vertices (+-1, +-1, +-1)
+        float dTet = (max(
+          max(-p.x - p.y - p.z,  p.x + p.y - p.z),
+          max( p.x - p.y + p.z, -p.x + p.y + p.z)
+        ) - 1.0) * 0.577350269;
+
+        return dTet / scale;
       }
 
       vec3 calcNormal(vec3 p) {
-        vec2 e = vec2(0.0006, -0.0006);
+        vec2 e = vec2(0.001, -0.001);
         return normalize(
-          e.xyy * sdSierpinski3D(p + e.xyy) +
-          e.yyx * sdSierpinski3D(p + e.yyx) +
-          e.yxy * sdSierpinski3D(p + e.yxy) +
-          e.xxx * sdSierpinski3D(p + e.xxx)
+          e.xyy * sdSierpinski(p + e.xyy) +
+          e.yyx * sdSierpinski(p + e.yyx) +
+          e.yxy * sdSierpinski(p + e.yxy) +
+          e.xxx * sdSierpinski(p + e.xxx)
         );
       }
 
       void main() {
         vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
 
-        // Camera orbit around target near upper-center of the tetrahedron
-        float camDist = 2.35 / uUserZoom;
-        vec3 target = vec3(0.0, 0.32, 0.0);
-        vec3 ro = vec3(0.0, 0.0, camDist);
+        // Orient tetrahedron so v1=(1,1,1) points straight up (+Y)
+        // Rotate by -45 deg around Y, then +35.264 deg around X
+        vec3 apex = vec3(0.0, 1.7320508, 0.0);
+        vec3 target = vec3(0.0, 0.55, 0.0);
 
+        float camDist = 3.2 / uUserZoom;
+        vec3 ro = vec3(0.0, 0.0, camDist);
         ro.yz *= rot2(uRot.y);
         ro.xz *= rot2(uRot.x);
         ro += target;
@@ -237,44 +234,51 @@
         vec3 up = cross(forward, right);
         vec3 rd = normalize(forward * 1.45 + uv.x * right + uv.y * up);
 
-        // Seamless 2x scale multiplier anchored at top apex (0, 1, 0)
         float zoomMul = pow(2.0, uPhase);
-        vec3 apex = vec3(0.0, 1.0, 0.0);
 
         float t = 0.0;
         bool hit = false;
-        for (int i = 0; i < 84; i++) {
+        for (int i = 0; i < 68; i++) {
           vec3 pos = ro + rd * t;
-          vec3 scaledPos = apex + (pos - apex) * zoomMul;
-          float d = sdSierpinski3D(scaledPos) / zoomMul;
-          if (d < 0.00045 * (1.0 + t * 0.5)) {
+          vec3 sp = apex + (pos - apex) * zoomMul;
+
+          // Map upright space back to canonical (+-1,+-1,+-1) tetrahedron space
+          sp.yz *= rot2(-0.6154797);
+          sp.xz *= rot2(0.78539816);
+
+          float d = sdSierpinski(sp) / zoomMul;
+          if (d < 0.0008 * (1.0 + t * 0.4)) {
             hit = true;
             break;
           }
           t += d;
-          if (t > 8.0) break;
+          if (t > 10.0) break;
         }
 
         if (!hit) {
-          float vignette = 1.0 - 0.35 * length(uv);
+          float vignette = 1.0 - 0.30 * length(uv);
           gl_FragColor = vec4(uBg * vignette, 1.0);
           return;
         }
 
         vec3 hitPos = ro + rd * t;
-        vec3 scaledHit = apex + (hitPos - apex) * zoomMul;
-        vec3 n = calcNormal(scaledHit);
+        vec3 sp = apex + (hitPos - apex) * zoomMul;
+        sp.yz *= rot2(-0.6154797);
+        sp.xz *= rot2(0.78539816);
 
-        // Crisp 3-point studio lighting so every 3D pyramid face pops
+        vec3 n = calcNormal(sp);
+        n.xz *= rot2(-0.78539816);
+        n.yz *= rot2(0.6154797);
+
         vec3 keyDir = normalize(vec3(0.65, 0.85, 0.55));
-        vec3 fillDir = normalize(vec3(-0.75, -0.25, 0.45));
+        vec3 fillDir = normalize(vec3(-0.75, -0.35, 0.45));
         float key = max(dot(n, keyDir), 0.0);
-        float fill = max(dot(n, fillDir), 0.0) * 0.35;
+        float fill = max(dot(n, fillDir), 0.0) * 0.38;
         float rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5) * 0.35;
 
-        float shade = 0.22 + key * 0.85 + fill;
+        float shade = 0.24 + key * 0.85 + fill;
         vec3 col = uFill * shade + mix(uFill, vec3(1.0), 0.4) * rim;
-        float fog = exp(-t * 0.14);
+        float fog = exp(-t * 0.10);
         col = mix(uBg, col, fog);
 
         gl_FragColor = vec4(col, 1.0);
@@ -285,6 +289,9 @@
       const s = gl.createShader(type);
       gl.shaderSource(s, src);
       gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+      }
       return s;
     }
 
@@ -305,3 +312,4 @@
     const uRes = gl.getUniformLocation(prog, "uRes");
     const uPhase = gl.getUniformLocation(prog, "uPhase");
     const uRot = gl.getUniformLocation(prog, "uRot");
+    const uUserZoom = gl.getUniformLocation(prog, "uUserZoom");
