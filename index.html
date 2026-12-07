@@ -28,6 +28,10 @@
     .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; color: #f1f5f9; font-size: 0.8rem; font-weight: 600; }
     input[type="range"] { width: 145px; accent-color: var(--accent, #22d3ee); cursor: pointer; }
     #speedVal { min-width: 78px; }
+    select {
+      border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 8px; padding: 6px 8px;
+      font-size: 0.85rem; font-weight: 600; background: #1e293b; color: #f8fafc; cursor: pointer; min-width: 210px;
+    }
     .hint {
       position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
       color: #cbd5e1; font-size: 0.75rem; background: rgba(15, 23, 42, 0.85);
@@ -56,7 +60,12 @@
       <span id="speedVal">0.45x in</span>
       <button id="resetBtn">Reset View</button>
     </div>
-    <div class="row" id="shapeRow"></div>
+    <div class="row" id="shapeRow">
+      <button id="prevShape" title="Previous shape">◀</button>
+      <select id="shapeSelect" title="Pick a shape"></select>
+      <button id="nextShape" title="Next shape">▶</button>
+      <span id="shapeCount" style="color:#cbd5e1;font-size:0.75rem;"></span>
+    </div>
     <div class="row">
       <button id="rainbowBtn">🌈 Rainbow</button>
       <button id="musicBtn">🎵 Music</button>
@@ -73,7 +82,7 @@
   <div id="error">Sorry, your browser doesn't support WebGL 2, which this page needs.</div>
   <div class="hint">
     Drag to spin • Scroll to zoom • Double-click to reset<br />
-    Keys: Space pause · R rainbow · P shape · M music · T tumble · S snapshot · F fullscreen · H hide menu · arrows spin
+    Keys: Space pause · R rainbow · P / O next / previous shape · M music · T tumble · S snapshot · F fullscreen · H hide menu · arrows spin
   </div>
 
   <script>
@@ -149,12 +158,17 @@
         toggle(pauseBtn, paused);
         pauseBtn.textContent = paused ? "▶ Play" : "⏸ Pause";
       }
-      var shapeButtons = [];
+      var shapeSelect = document.getElementById("shapeSelect");
       function pickShape(i) {
         shapeIndex = i;
-        shapeButtons.forEach(function (b, j) { b.classList.toggle("on", j === i); });
+        shapeSelect.value = String(i);
+        document.getElementById("shapeCount").textContent = (i + 1) + " / " + shapes.length;
       }
       function nextShape() { pickShape((shapeIndex + 1) % shapes.length); }
+      function prevShape() { pickShape((shapeIndex - 1 + shapes.length) % shapes.length); }
+      shapeSelect.onchange = function () { pickShape(parseInt(shapeSelect.value, 10)); shapeSelect.blur(); };
+      document.getElementById("nextShape").onclick = nextShape;
+      document.getElementById("prevShape").onclick = prevShape;
       function toggleMusic() {
         musicOn = !musicOn;
         toggle(musicBtn, musicOn);
@@ -405,9 +419,10 @@
         return faces;
       }
 
-      function standOnCorner(P, height) {
-        var c = [0, 0, 0];
-        P.forEach(function (p) { c[0] += p[0] / P.length; c[1] += p[1] / P.length; c[2] += p[2] / P.length; });
+      // "middle" (optional) lists which corners to average for the shape's middle
+      function standOnCorner(P, height, middle) {
+        var c = [0, 0, 0], M2 = middle ? middle.map(function (i) { return P[i]; }) : P;
+        M2.forEach(function (p) { c[0] += p[0] / M2.length; c[1] += p[1] / M2.length; c[2] += p[2] / M2.length; });
         var dir = norm(sub(P[0], c)), up = [0, 1, 0];
         var axis = cross(dir, up), sinA = Math.hypot(axis[0], axis[1], axis[2]), cosA = dot(dir, up);
         axis = sinA > 1e-9 ? [axis[0] / sinA, axis[1] / sinA, axis[2] / sinA] : [1, 0, 0];
@@ -447,9 +462,14 @@
         return vicsekTurn([c[0] / 3 - 2 * vicsekTip[0] / 3, c[1] / 3 - 2 * vicsekTip[1] / 3, c[2] / 3 - 2 * vicsekTip[2] / 3]);
       });
 
-      // a triangle prism balanced on one corner
-      var prismCorners = standOnCorner([[0, 0, 0], [1, 0, 0], [0.5, 0, Math.sqrt(3) / 2],
-                                        [0, 1, 0], [1, 1, 0], [0.5, 1, Math.sqrt(3) / 2]], 1.0);
+      // a triangle prism standing upright, tip at one of its top corners.
+      // It's made of 4 half-size prisms: the one at the tip plus all 3 bottom corners,
+      // so every side wall turns into a staircase of triangles.
+      var PS = Math.sqrt(3) / 2;
+      // tilt it so its middle sits right below the tip (keeps it centred on screen)
+      var prismCorners = standOnCorner([[0, 0, 0], [1, 0, 0], [0.5, 0, PS],
+                                        [0, -1, 0], [1, -1, 0], [0.5, -1, PS]], 1.0, [0, 3, 4, 5]);
+      var prismKids = [0, 3, 4, 5].map(function (i) { return scaled([prismCorners[i]], 0.5)[0]; });
 
       // checkerboard cube: 4 of the 8 corner cubes, like the black squares on a 3D checkerboard
       var stepKids = [];
@@ -466,6 +486,81 @@
 
       // diamond flake: an octahedron made of 6 corner copies plus one in the middle
       var diamondKids = scaled(octCorners, 2 / 3).concat([[0, -1 / 3, 0]]);
+
+      // ===== 20 more shapes, built with two helpers =====
+      // cubeGrid: split a cube (standing on a corner) into an n x n x n grid and keep some cells
+      function cubeGrid(label, n, keep) {
+        var kids = [];
+        for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) for (var l = 0; l < n; l++) {
+          if (keep(i, j, l, n)) kids.push(standCube([i / n, j / n, l / n]));
+        }
+        return { label: label, corners: cubeCorners, faces: cubeFaces, kids: kids, k: 1 / n };
+      }
+      // flake: a shape made of smaller copies of itself sitting at each of its corners.
+      // The first corner in the list becomes the tip.
+      function flake(label, raw, k) {
+        var corners = standOnCorner(raw, 1.0);
+        return { label: label, corners: corners, faces: findFaces(corners), kids: scaled(corners, 1 - k), k: k };
+      }
+      function ring(n, radius, y, turn) {
+        var pts = [];
+        for (var i = 0; i < n; i++) {
+          var a = (i + (turn || 0)) * 2 * Math.PI / n;
+          pts.push([radius * Math.cos(a), y, radius * Math.sin(a)]);
+        }
+        return pts;
+      }
+      function ones(i, j, l, n) { return (i === 1) + (j === 1) + (l === 1); }
+
+      var truncTetra = [];
+      [[3, 1, 1], [1, 3, 1], [1, 1, 3]].forEach(function (p) {
+        [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].forEach(function (sg) {
+          truncTetra.push([p[0] * sg[0], p[1] * sg[1], p[2] * sg[2]]);
+        });
+      });
+      var rhombicDodeca = [[0, 2, 0], [0, -2, 0], [2, 0, 0], [-2, 0, 0], [0, 0, 2], [0, 0, -2]];
+      [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { [-1, 1].forEach(function (c) { rhombicDodeca.push([a, b, c]); }); }); });
+      var truncOcta = [];
+      [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].forEach(function (p) {
+        [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) {
+          var v = p.slice(), nz = 0;
+          for (var i = 0; i < 3; i++) if (v[i] !== 0) { v[i] *= (nz++ === 0 ? a : b); }
+          truncOcta.push(v);
+        }); });
+      });
+      var prismRaw = [[0, 1, 0], [1, 1, 0], [0.5, 1, Math.sqrt(3) / 2], [0, 0, 0], [1, 0, 0], [0.5, 0, Math.sqrt(3) / 2]];
+      var tetraMiddle = [0, 1, 2, 3].reduce(function (acc, i) {
+        return [acc[0] + tetraCorners[i][0] / 4, acc[1] + tetraCorners[i][1] / 4, acc[2] + tetraCorners[i][2] / 4];
+      }, [0, 0, 0]);
+
+      var moreShapes = [
+        cubeGrid("🧩 Face Cube", 3, function (i, j, l) { var o = ones(i, j, l); return o === 0 || o === 2; }),
+        cubeGrid("📶 Staircase", 3, function (i, j, l) { return i + j + l <= 2; }),
+        cubeGrid("🍰 Layer Cake", 3, function (i, j, l) { var mid = i === 1 && j === 1; return l === 1 ? mid : !mid; }),
+        cubeGrid("✂️ Notched Cube", 3, function (i, j, l) {
+          var isCorner = i !== 1 && j !== 1 && l !== 1;
+          return (i + j + l === 0) || (!isCorner && ones(i, j, l) < 3);
+        }),
+        cubeGrid("🦒 Cube Tripod", 2, function (i, j, l) { return i + j + l <= 1; }),
+        cubeGrid("🏰 Menger 4", 4, function (i, j, l) {
+          return (i === 1 || i === 2) + (j === 1 || j === 2) + (l === 1 || l === 2) <= 1;
+        }),
+        flake("🔻 Tetra Dust", tetraCorners, 1 / 3),
+        { label: "✴️ Tetra Star", corners: tetraCorners, faces: findFaces(tetraCorners),
+          kids: scaled(tetraCorners, 2 / 3).concat([scaled([tetraMiddle], 2 / 3)[0]]), k: 1 / 3 },
+        flake("🔶 Triangle Bipyramid", [[0, Math.sqrt(2 / 3), 0]].concat(ring(3, 1 / Math.sqrt(3), 0), [[0, -Math.sqrt(2 / 3), 0]]), 0.5),
+        flake("⭐ Pentagon Bipyramid", [[0, 0.62, 0]].concat(ring(5, 1, 0), [[0, -0.62, 0]]), 0.4),
+        flake("🥁 Pentagon Prism", ring(5, 1, 0.6).concat(ring(5, 1, -0.6)), 1 / 3),
+        flake("🐝 Hexagon Prism", ring(6, 1, 0.5).concat(ring(6, 1, -0.5)), 1 / 3),
+        flake("🔻 Truncated Tetra", truncTetra, 1 / 3),
+        flake("🍬 Rhombic Dodeca", rhombicDodeca, 1 / 3),
+        flake("🌀 Square Antiprism", ring(4, 1, 0.595).concat(ring(4, 1, -0.595, 0.5)), 0.4),
+        flake("⛺ Hexagon Pyramid", [[0, 0.8, 0]].concat(ring(6, 1, 0)), 0.4),
+        flake("🪐 Truncated Octa", truncOcta, 0.25),
+        flake("🗿 Pyramid Dust", pyrCorners, 1 / 3),
+        flake("🏕 Pentagon Pyramid", [[0, 0.62, 0]].concat(ring(5, 1, 0)), 0.4),
+        flake("🍫 Prism Dust", prismRaw, 1 / 3)
+      ];
 
       var shapes = [
         { label: "🔺 Tetrahedron", corners: tetraCorners,
@@ -487,7 +582,7 @@
         { label: "➕ Vicsek Cross", corners: vicsekCorners, faces: cubeFaces,
           kids: vicsekKids, k: 1 / 3, depth: 1 },
         { label: "🧀 Triangle Prism", corners: prismCorners, faces: findFaces(prismCorners),
-          kids: scaled(prismCorners, 0.5), k: 0.5, depth: 1 },
+          kids: prismKids, k: 0.5, depth: 2 },
         { label: "🏁 Checker Cube", corners: cubeCorners, faces: cubeFaces,
           kids: stepKids, k: 0.5, depth: 2 },
         { label: "🔮 Cuboctahedron", corners: cuboCorners, faces: findFaces(cuboCorners),
@@ -497,7 +592,7 @@
         { label: "🔷 Square Pyramid", corners: pyrCorners,
           faces: [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [1, 2, 3, 4]],
           kids: scaled(pyrCorners, 0.5), k: 0.5, depth: 1 }
-      ];
+      ].concat(moreShapes);
 
       var MAX_INSTANCES = 120000;
       var TRI_BUDGET = 2500000;   // most triangles drawn in one frame
@@ -533,6 +628,12 @@
             tris.push([a, b, c, [nx / len, ny / len, nz / len]]);
           }
         });
+
+        // shapes without a set depth bake in as much detail as fits in ~900 triangles
+        if (shape.depth === undefined) {
+          shape.depth = 0;
+          while (Math.pow(shape.kids.length, shape.depth + 2) * tris.length <= 900) shape.depth++;
+        }
 
         // each small piece on screen is already split a few levels deep, so even the
         // tiniest pieces are full of little holes. The very last level is stored so it
@@ -585,11 +686,10 @@
         shape.rk = shape.kids.map(function () { return [0, 0, 0]; });
         shape.rc = [0, 0, 0];
 
-        var btn = document.createElement("button");
-        btn.textContent = shape.label;
-        btn.onclick = function () { pickShape(shapes.indexOf(shape)); };
-        document.getElementById("shapeRow").appendChild(btn);
-        shapeButtons.push(btn);
+        var opt = document.createElement("option");
+        opt.value = String(shapes.indexOf(shape));
+        opt.textContent = shape.label;
+        shapeSelect.appendChild(opt);
       });
       pickShape(0);
 
@@ -687,12 +787,13 @@
 
       // ---------- keyboard ----------
       window.addEventListener("keydown", function (e) {
-        if (e.target && e.target.tagName === "INPUT") return;
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         var k = e.key.toLowerCase();
         if (k === " ") { togglePause(); e.preventDefault(); }
         else if (k === "r") toggleRainbow();
-        else if (k === "p") nextShape();
+        else if (k === "p" || k === "]" || k === ".") nextShape();
+        else if (k === "o" || k === "[" || k === ",") prevShape();
         else if (k === "m") toggleMusic();
         else if (k === "t") toggleTumble();
         else if (k === "s") snapshot();
